@@ -6,6 +6,7 @@ import {
   type CampaignDraft,
   type CampaignStory,
 } from "@cherrio/shared";
+import { endedOnChain } from "./active-limit";
 
 // Campaign drafts (TASK-010): an ORG_ADMIN of an APPROVED organisation prepares
 // a campaign, edits it while it is DRAFT or REJECTED, and submits it for review.
@@ -144,7 +145,9 @@ export async function submitDraft(db: Database, userId: string, campaignId: stri
       .where(
         and(eq(campaigns.orgId, campaign.orgId!), inArray(campaigns.status, ["PENDING_REVIEW", "APPROVED", "DEPLOYED"]))
       );
-    if ((active?.n ?? 0) >= MAX_ACTIVE_CAMPAIGNS_PER_ORG) refuse("too_many_active");
+    // Published campaigns that ended on chain (failed, completed, rejected) no longer take a slot.
+    const running = (active?.n ?? 0) - (await endedOnChain(tx, campaign.orgId!));
+    if (running >= MAX_ACTIVE_CAMPAIGNS_PER_ORG) refuse("too_many_active");
 
     const submitted = await tx
       .update(campaigns)

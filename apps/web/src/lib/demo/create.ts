@@ -11,6 +11,7 @@ import {
   type CampaignStory,
 } from "@cherrio/shared";
 import { fetchEcbUsdRate, type EcbRate } from "@/lib/campaigns/ecb";
+import { endedOnChain } from "@/lib/campaigns/active-limit";
 import { DEMO_ORG_POOL, type DemoOrganizationSeed } from "./orgs";
 import { DEMO_POOL, type DemoCampaignSeed } from "./pool";
 
@@ -237,7 +238,8 @@ export async function createDemoCampaigns(
           .select({ n: count() })
           .from(campaigns)
           .where(and(eq(campaigns.orgId, org.orgId), inArray(campaigns.status, [...ACTIVE_STATES])))) as [{ n: number }];
-        const slots = Math.min(request.campaignsPerOrganization, MAX_ACTIVE_CAMPAIGNS_PER_ORG - active, left);
+        const running = active - (await endedOnChain(tx, org.orgId));
+        const slots = Math.min(request.campaignsPerOrganization, MAX_ACTIVE_CAMPAIGNS_PER_ORG - running, left);
         if (slots <= 0) continue;
         targets.push({ ...org, slots });
         left -= slots;

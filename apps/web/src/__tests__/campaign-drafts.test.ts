@@ -13,6 +13,7 @@ import { applicationRateLimiter } from "@/lib/security/rate-limit";
 import { CAMPAIGN_ERROR_CODES } from "@/lib/campaigns/errors";
 import { MAX_IMAGE_BYTES } from "@/lib/media/image";
 import { getPublicMediaConfig, publicMediaUrl } from "@/lib/media/public-store";
+import { deleteFakeChainRows, ensureFakeChain } from "./helpers/fake-chain";
 import { cleanUp, createOrganization, createUser, ORIGIN, type TestUser } from "./helpers/organizations";
 
 // Integration tests for campaign drafts and the cover image: real handlers,
@@ -270,6 +271,45 @@ describe("campaign drafts and cover image (Postgres + s3mock)", () => {
     expect((await uploadCover(busyOwner, seventh.json.id as string, await photoWithExif())).status).toBe(201);
     expect(await submit(busyOwner, seventh.json.id as string)).toEqual({ status: 409, json: { error: "too_many_active" } });
     expect((await campaignRow(seventh.json.id as string)).status).toBe("DRAFT");
+  });
+
+  it("a published campaign that ended on chain (failed, completed, rejected) frees its slot; succeeded still counts", async () => {
+    const db = getDb();
+    await ensureFakeChain(db);
+    const busyOwner = await createUser();
+    const busyOrg = await createOrganization(busyOwner);
+    const addresses: string[] = [];
+    const states = ["LIVE", "SUCCEEDED", "FAILED", "COMPLETED", "REJECTED"];
+    for (const [i, state] of states.entries()) {
+      const address = `0x${randomBytes(20).toString("hex")}`;
+      addresses.push(address);
+      await db.insert(campaigns).values({
+        orgId: busyOrg.id, starterUserId: busyOwner.id, beneficiaryType: "ORGANIZATION",
+        beneficiaryAddress: busyOrg.payoutAddress, title: `Ended ${i}`, slug: `ended-${busyOrg.id}-${i}`,
+        story: { format: "plain", text: draft.story }, cause: "animals", country: "SI",
+        goalAmountMinor: "100000", durationDays: 30, status: "DEPLOYED", onchainAddress: address,
+      });
+      await db.execute(sql`
+        insert into chain.campaign (address, offchain_id, beneficiary, beneficiary_type, target, deadline, state, tx_hash, log_index, block_number, block_time)
+        values (${address}, ${`0x${randomBytes(32).toString("hex")}`}, ${busyOrg.payoutAddress!.toLowerCase()}, 0, 1000, 1, ${state},
+          ${`0x${randomBytes(32).toString("hex")}`}, 0, 1, 1)
+      `);
+    }
+    try {
+      // 5 published, 3 of them ended → 2 running: three more can be submitted, the fourth is refused.
+      for (const n of [1, 2, 3]) {
+        applicationRateLimiter.reset(); // many draft requests in one test
+        const { json } = await create(busyOwner, busyOrg.id, { title: `After the end ${n}` });
+        expect((await uploadCover(busyOwner, json.id as string, await photoWithExif())).status).toBe(201);
+        expect((await submit(busyOwner, json.id as string)).status).toBe(200);
+      }
+      applicationRateLimiter.reset();
+      const { json } = await create(busyOwner, busyOrg.id, { title: "After the end 4" });
+      expect((await uploadCover(busyOwner, json.id as string, await photoWithExif())).status).toBe(201);
+      expect(await submit(busyOwner, json.id as string)).toEqual({ status: 409, json: { error: "too_many_active" } });
+    } finally {
+      for (const a of addresses) await deleteFakeChainRows(db, a);
+    }
   });
 
   it("every error code of the campaign routes has a next-intl message", () => {

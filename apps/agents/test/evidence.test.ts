@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignAddressIn, campaignIds, evidenceNote, lifecycleState, openEvidence, pickEvidenceTarget, type EvidenceData } from "../src/evidence.js";
+import { INDEXER_WAIT_TRIES, campaignAddressIn, campaignIds, evidenceNote, lifecycleState, openEvidence, pickEvidenceTarget, type EvidenceData } from "../src/evidence.js";
 
 // TASK-061g part A: the pure helpers. The browser flow needs the agents environment (NOT RUN here).
 
@@ -56,5 +56,11 @@ describe("page data helpers", () => {
     expect(lifecycleState({ now: "1", lifecycle: { state: "VOTING" } })).toBe("VOTING");
     expect(lifecycleState({ error: "not_found" })).toBeNull();
     expect(lifecycleState(null)).toBeNull();
+  });
+});
+
+describe("evidence: waiting for the indexer", () => {
+  it("waits at least two batch cycles of the dev indexer (2 × 120 s) for VOTING (run 50537796355)", () => {
+    expect(INDEXER_WAIT_TRIES * 5).toBeGreaterThanOrEqual(240);
   });
 });

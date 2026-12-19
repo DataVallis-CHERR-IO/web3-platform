@@ -81,6 +81,6 @@ describe("cover photo (FLUX.2 [pro] on fal.ai)", () => {
       .toBe("a small charity project: Warm kennels for winter");
     expect(campaignText({ ...base, scene: "kennels\nwith straw and blankets in the yard" }, "f")!.scene)
       .toBe("a small charity project: Warm kennels for winter");
-    expect(fallbackCampaign("f").scene).toMatch(/kennels/);
+    expect(fallbackCampaign("f").scene.length).toBeGreaterThan(20);
   });
 });

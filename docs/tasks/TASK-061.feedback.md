@@ -573,3 +573,15 @@ Status: DONE (Built; not run against the testnet)
 - Deliberate breaks, each restored (final `Tests  204 passed (204)`): crew check off → `× decideRating > never rates a campaign that is not the crew's` · `1 failed | 203 passed`; already-rated check off → `× … rates once: an existing rating is left alone`; API status check off → `× … skips when the API says this member may not rate …`; failed gets 5 → `× starsFor … 5 for completed, 3 for failed or rejected …` and `× decideRating > rates a finished crew campaign …` · `2 failed | 202 passed`; state filter widened with "live" → `× finishedCrewCampaigns > lists only crew campaigns in a rateable state`.
 - Live: NOT RUN — testnet.cherr.io is unreachable from the sandbox and no crew campaign has finished yet. Selectors follow `RatingPanel.tsx` and `en.json` (`campaignPage.rating`); the first finished campaign will confirm them.
 - Docs: chapter 11 §14b (Ratings).
+
+## 061h — campaigns from current news (2026-12-19)
+Status: DONE (Built, not run live)
+
+David 2026-12-19: the crew's campaigns all look like templates ("Warm Winter …", same organisation name); agents should follow what happens in the world and write relatable campaigns with real fal.ai photos.
+- `apps/agents/src/llm.ts`: `ask()` takes `webSearch: { maxUses }` and sends `{ type: "web_search_20250305", name: "web_search", max_uses }` (doc: https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool); returns `sources` (URLs from `web_search_tool_result` and text citations) and `searchError` (HTTP-200 error result); budget counts 6 000 tokens per allowed search up front; existing callers unchanged.
+- `apps/agents/src/fundraiser.ts`: `findNews` + `newsItem` (checked JSON), news-based `NEWS_CAMPAIGN_SYSTEM`, code guardrails, appended news note, fallback chain news → plain → fixed, non-seasonal varied fallbacks, org seed word + banned/used names, earlier titles passed, `· news` notice in the run log; `run.ts` turns `news: true` on for `start-campaign`.
+- Tests: `apps/agents/test/news.test.ts` (new, 9 tests); two old assertions updated (winter fallback).
+- `pnpm --filter agents test`: `Test Files  16 passed (16)` · `Tests  213 passed (213)`; `lint` and `typecheck` clean.
+- Deliberate breaks (each restored): guardrail off → `FAIL … rejects stories that claim to be official … AssertionError: We are the official relief team.: expected { …(4) } to be null`; source requirement off → `FAIL … checks the news JSON … expected { …(5) } to be null`; banned org name unchecked → `FAIL … forbids Lantern Hill … expected 'm' to be 'fixed text (model answer refused)'`; tool not sent → 3 failures in `news.test.ts` (`expected undefined to deeply equal [ { …(3) } ]`).
+- NOT RUN — live (api.anthropic.com and the testnet are unreachable from the sandbox). Risks: web search must be enabled for the Anthropic org; a search call costs extra tokens (up to ~3 × 6 000 counted in the 2 M run cap); the account page's `article` first line is only a best-effort title.
+- Docs: `docs/technical/11-testnet-agents.md` §14c.

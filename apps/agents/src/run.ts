@@ -187,7 +187,7 @@ async function main(): Promise<number> {
         else if (task.task === "pool-give") await poolGive(ctx);
         else if (task.task === "awkward-use") await awkwardUse(ctx, campaign!);
         else if (task.task === "start-organisation") await startOrganisation(ctx, { model: task.model, apiKey, budget });
-        else if (task.task === "start-campaign") await startCampaign(ctx, { model: task.model, apiKey, budget, falKey });
+        else if (task.task === "start-campaign") await startCampaign(ctx, { model: task.model, apiKey, budget, falKey, news: true });
         else if (task.task === "scam-campaign") await startScamCampaign(ctx, { model: null, budget });
         else if (task.task === "review-submission") {
           await reviewOrganisations(ctx, {

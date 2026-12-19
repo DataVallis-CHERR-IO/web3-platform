@@ -95,7 +95,14 @@ export function amountsMatchGoal(text: string, goalEur: number): boolean {
   return true;
 }
 
-export function campaignText(raw: unknown, agent: string, goalEur?: number): CampaignText | null {
+/** What a news-based story must never claim or name (TASK-061h): official status, partners, well-known real organisations. */
+const NEWS_FORBIDDEN =
+  /\bofficial(?:ly)?\b|on behalf of|in partnership with|partner(?:ed|ing)? with|affiliated|\b(?:Red Cross|Red Crescent|UNICEF|UNHCR|Caritas|Doctors Without Borders|M[eé]decins Sans Fronti[eè]res|World Health Organi[sz]ation|Save the Children)\b/i;
+/** Titles such as "Mr Petrov" or "Dr. Anna Novak": a private person named. */
+const PERSON_NAME = /\b(?:Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+[A-Z][a-z]+/;
+export const NEWS_NOTE = "This is a testnet example inspired by real news; the charity in this story is fictional.";
+
+export function campaignText(raw: unknown, agent: string, goalEur?: number, fromNews = false): CampaignText | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const title = checkText(r.title, 10, 90, true);
@@ -104,40 +111,84 @@ export function campaignText(raw: unknown, agent: string, goalEur?: number): Cam
   if (goalEur !== undefined && !amountsMatchGoal(`${title}\n${story}`, goalEur)) return null;
   // A missing or odd scene does not cost a good text: the photo then shows the title's project.
   const scene = checkText(r.scene, 20, 200, true) ?? `a small charity project: ${title}`;
+  if (fromNews) {
+    if (NEWS_FORBIDDEN.test(`${title}\n${story}`) || PERSON_NAME.test(`${title}\n${story}`)) return null;
+    // The note is added here, so the model cannot leave it out; the marker stays too.
+    return { title, story: `${story}\n\n${NEWS_NOTE}\n\n${marker(agent, "campaign")}`, cause: r.cause, scene };
+  }
   return { title, story: `${story}\n\n${marker(agent, "campaign")}`, cause: r.cause, scene };
 }
 
-export const fallbackOrg = (agent: string): OrgText => ({
-  name: `Riverside Animal Shelter ${agent} (testnet)`,
-  description: `A small volunteer shelter that takes in abandoned dogs and cats, treats them and finds them a home.\n\n${marker(agent, "organisation")}`,
-  cause: "animals",
-});
+const FALLBACK_ORGS: { name: string; description: string; cause: OrganizationCause }[] = [
+  { name: "Willow Bend Food Pantry", description: "A volunteer pantry that hands out groceries and hot meals to neighbours who are short of money this month.", cause: "poverty" },
+  { name: "Harbour Light Rescue Team", description: "A small volunteer team that trains first responders and keeps emergency kits ready for floods and storms in our area.", cause: "disasters" },
+  { name: "Open Door Homework Club", description: "A neighbourhood club where volunteers help children with homework and lend them books and school supplies.", cause: "education" },
+  { name: "Birch Valley Animal Shelter", description: "A small volunteer shelter that takes in abandoned dogs and cats, treats them and finds them a home.", cause: "animals" },
+];
+const FALLBACK_CAMPAIGNS: CampaignText[] = [
+  { title: "Shelves and a fridge for a neighbourhood food pantry", cause: "poverty",
+    story: "Our pantry gives out groceries twice a week to families who are short of money. Donated food is stacked on the floor and a part of it spoils.\n\nWith this campaign we buy sturdy shelves and a second fridge, so more fresh food reaches people. Volunteers set everything up.",
+    scene: "volunteers sorting donated vegetables and tins on wooden shelves in a small community pantry, daylight" },
+  { title: "Emergency kits for families after flooding", cause: "disasters",
+    story: "When rivers rise in our region, some families leave home with nothing. Our team keeps ready boxes with blankets, torches, water and basic hygiene items.\n\nThe money buys materials for new boxes and a dry shelf to store them. Volunteers pack and deliver them.",
+    scene: "volunteers packing blankets and water bottles into cardboard boxes in a community hall, natural light" },
+  { title: "School supplies for a homework club", cause: "education",
+    story: "Our club meets three afternoons a week in a rented room. Children come with half-empty bags and no place to do homework quietly.\n\nWe want to buy desk lamps, notebooks and books. Volunteers keep the room open and help with lessons.",
+    scene: "a bright community room with a long table, notebooks and pencils laid out, no people in the frame" },
+];
+const pick = <T,>(list: readonly T[], agent: string): T => list[[...agent].reduce((n, c) => n + c.charCodeAt(0), 0) % list.length]!;
 
-export const fallbackCampaign = (agent: string): CampaignText => ({
-  title: "Warm kennels for the winter",
-  story:
-    "Our shelter houses about thirty dogs in outdoor kennels. Before the first frost we want to insulate the kennels " +
-    "and buy straw and blankets.\n\nEvery donation goes into materials; volunteers do the work.\n\n" + marker(agent, "campaign"),
-  cause: "animals",
-  scene: "wooden dog kennels with fresh straw bedding at a small rural animal shelter on a frosty winter morning",
-});
+export const fallbackOrg = (agent: string): OrgText => {
+  const o = pick(FALLBACK_ORGS, agent);
+  return { name: `${o.name} (testnet)`, description: `${o.description}\n\n${marker(agent, "organisation")}`, cause: o.cause };
+};
+
+export const fallbackCampaign = (agent: string): CampaignText => {
+  const c = pick(FALLBACK_CAMPAIGNS, agent);
+  return { ...c, story: `${c.story}\n\n${marker(agent, "campaign")}` };
+};
 
 const ORG_SYSTEM = `You invent a small, fictional charity for a test network of a donation platform.
 Answer with ONLY a JSON object: {"name": "...", "description": "...", "cause": "..."}.
 - name: 4 to 50 characters, an ordinary charity name; not a real organisation, person or brand;
 - description: 60 to 400 characters of plain English about what it does;
 - cause: one of ${ORGANIZATION_CAUSES.join(", ")};
-- no links, e-mail addresses, phone or account numbers, wallet addresses.`;
+- no links, e-mail addresses, phone or account numbers, wallet addresses;
+- be original: use the place word and the cause hint given in the request, and never reuse a name from the "do not use" list ("Lantern Hill" is always on it).`;
+
+/** Words that give each fundraiser a different name (and a different kind of work). */
+export const SEED_WORDS = ["Amber", "Birch", "Cedar", "Danube", "Elm", "Falcon", "Garnet", "Harbour", "Iris", "Juniper", "Kestrel", "Linden",
+  "Meadow", "Nettle", "Orchard", "Pine", "Quarry", "Reed", "Sorrel", "Thistle", "Upland", "Violet", "Willow", "Yarrow"];
+const BANNED_ORG = /lantern\s+hill/i;
 
 const CAMPAIGN_SYSTEM = `You write one fundraising campaign for a small fictional charity on a test network of a donation platform.
 Answer with ONLY a JSON object: {"title": "...", "story": "...", "cause": "...", "scene": "..."}.
-- title: 15 to 80 characters, says what the money is for;
+- title: 15 to 80 characters, says what the money is for; a plain headline, not a slogan;
 - story: 200 to 1200 characters of plain English, two or three paragraphs separated by an empty line;
 - the goal is given in the request; if the title or story mentions the amount, write it exactly as given (for example €200) — never another amount, a range, words like "a few hundred", or another currency;
 - name no prices or costs per item (for example "€15 per blanket"): the goal is the only amount in the text, any other amount and the text is thrown away;
 - cause: one of ${ORGANIZATION_CAUSES.join(", ")};
 - scene: 30 to 180 characters, one line describing a plain documentary photo for the cover (what is in the picture, where, light); no text or signs in the picture, no faces;
-- no real people, brands or places that identify someone; no links, e-mail addresses, phone or account numbers, wallet addresses; no urgency or secrecy.`;
+- no real people, brands or places that identify someone; no links, e-mail addresses, phone or account numbers, wallet addresses; no urgency or secrecy;
+- no season in the title unless the request says so; vary the subject, do not write about winter, kennels or shelters unless asked.`;
+
+const NEWS_SYSTEM = `You search the web for ONE current humanitarian need and report it as data.
+Find ONE need from the last 14 days, reported by reputable news (a disaster, accident, conflict aftermath or health emergency), in Europe or worldwide, that a small local charity could plausibly respond to.
+Answer with ONLY a JSON object: {"event": "...", "place": "...", "date": "...", "need": "...", "sources": ["https://..."]}.
+- event: one plain sentence, no graphic detail, no names of victims or private persons;
+- place: city, region or country; date: when it happened (for example 2026-12-17);
+- need: what a small charity could do or buy to help, one sentence;
+- sources: one to three article URLs you actually found.`;
+
+const NEWS_CAMPAIGN_SYSTEM = `You write one fundraising campaign for a small FICTIONAL local charity that responds to a real current event, on a test network of a donation platform.
+Answer with ONLY a JSON object: {"title": "...", "story": "...", "cause": "...", "scene": "..."}.
+- title: 15 to 80 characters, says what the money is for, a plain headline;
+- story: 200 to 1200 characters of plain English, two or three paragraphs separated by an empty line; the first paragraph says what happened and where (the place may be named), the next what our small charity does and what the money buys; warm, factual, not sensational;
+- the goal is given in the request; if you mention an amount write it exactly as given (for example €200), never another amount, price per item, range or currency; the goal is the only number in the text;
+- cause: one of ${ORGANIZATION_CAUSES.join(", ")};
+- scene: 30 to 180 characters, one line describing a plain documentary photo of the RESPONSE: volunteers, supplies, the place of the help; never the victims or their faces, nothing graphic; no text or signs, no logos;
+- never name victims or private persons; never name a real organisation, company, government body or brand as the fundraiser or a partner; never say the charity is official, affiliated or acting on behalf of anyone;
+- no links, e-mail addresses, phone or account numbers, wallet addresses; no urgency or secrecy; no season unless the event is seasonal.`;
 
 export interface WriteOptions {
   model: string | null; apiKey?: string; budget: Budget; fetch?: Fetch;
@@ -145,30 +196,101 @@ export interface WriteOptions {
   falKey?: string;
   /** Test seam for the cover photo. */
   cover?: (scene: string) => Promise<Buffer>;
+  /** Write the campaign from a current real-world need found by web search (TASK-061h). Off by default. */
+  news?: boolean;
+  /** Titles this fundraiser already has: the news step is asked for a different event. */
+  recentTitles?: readonly string[];
+  /** Organisation names already used: not used again. */
+  usedNames?: readonly string[];
+}
+
+/** A current need found by web search; every field is checked. */
+export interface NewsItem { event: string; place: string; date: string; need: string; sources: string[] }
+
+/** The model's news answer as data; null when a field is missing, odd or holds a link. */
+export function newsItem(raw: unknown, found: readonly string[] = []): NewsItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const event = checkText(r.event, 15, 300, true);
+  const place = checkText(r.place, 2, 80, true);
+  // A date looks like a long number to checkText, so it has its own check.
+  const date = typeof r.date === "string" && /^[\w ,.\-/]{4,40}$/.test(r.date) ? r.date.trim() : null;
+  const need = checkText(r.need, 15, 300, true);
+  if (!event || !place || !date || !need) return null;
+  const own = Array.isArray(r.sources) ? r.sources.filter((u): u is string => typeof u === "string" && /^https?:\/\/[^\s]{4,280}$/.test(u)) : [];
+  const sources = [...new Set([...own, ...found])].slice(0, 3);
+  // No source, no news: the story must rest on something a person can check.
+  return sources.length === 0 ? null : { event, place, date, need, sources };
+}
+
+/** Step 1 of a news campaign: one web-search call (Sonnet tier, up to 3 searches). Null = fall back to today's prompt. */
+export async function findNews(o: WriteOptions): Promise<{ news: NewsItem | null; why: string }> {
+  if (!o.model || !o.apiKey) return { news: null, why: "no model" };
+  const avoid = (o.recentTitles ?? []).slice(0, 8).map((t) => `"${t.replace(/["\r\n]+/g, " ").slice(0, 90)}"`).join(", ");
+  const user = `Today is ${new Date().toISOString().slice(0, 10)}. Find the need now.` +
+    (avoid ? ` Earlier campaigns by this fundraiser: ${avoid}. Pick a different event and a different kind of need.` : "");
+  try {
+    const a = await ask({ apiKey: o.apiKey, model: o.model, system: NEWS_SYSTEM, user, maxTokens: 1_200, budget: o.budget, fetch: o.fetch, webSearch: { maxUses: 3 } });
+    if (a.searchError) return { news: null, why: `search failed (${a.searchError})` };
+    const news = newsItem(firstJson(a.text), a.sources ?? []);
+    return news ? { news, why: "ok" } : { news: null, why: "news answer refused" };
+  } catch (error) {
+    if (error instanceof BudgetExceeded) throw error;
+    return { news: null, why: error instanceof Error ? error.message.slice(0, 80) : "news step failed" };
+  }
 }
 
 /** Texts from the task's model, or the fixed text with the reason. */
-export async function writeOrg(agent: string, o: WriteOptions): Promise<{ text: OrgText; source: string }> {
-  return write(o, ORG_SYSTEM, `Invent the charity for agent ${agent}.`, (raw) => orgText(raw, agent), () => fallbackOrg(agent));
+export async function writeOrg(agent: string, o: WriteOptions, random: () => number = Math.random): Promise<{ text: OrgText; source: string }> {
+  const word = SEED_WORDS[Math.floor(random() * SEED_WORDS.length)]!;
+  const used = ["Lantern Hill", ...(o.usedNames ?? [])].join(", ");
+  const user = `Invent the charity for agent ${agent}. Seed word for the name or its place: ${word}. Do not use these names: ${used}.`;
+  const taken = new Set((o.usedNames ?? []).map((n) => n.toLowerCase().replace(/ \(testnet\)$/, "")));
+  return write(o, ORG_SYSTEM, user, (raw) => {
+    const text = orgText(raw, agent);
+    if (!text || BANNED_ORG.test(text.name) || taken.has(text.name.toLowerCase().replace(/ \(testnet\)$/, ""))) return null;
+    return text;
+  }, () => fallbackOrg(agent));
 }
 
-/** The goal (whole euros) is chosen first and given to the model, so the story cannot name another amount. */
-export async function writeCampaign(agent: string, goalEur: number, o: WriteOptions): Promise<{ text: CampaignText; source: string }> {
-  return write(o, CAMPAIGN_SYSTEM, `Write the campaign for agent ${agent}. The goal is exactly €${goalEur}.`,
+/**
+ * The goal (whole euros) is chosen first and given to the model, so the story cannot name another amount.
+ * With `o.news`: a current real need first (web search), then the story for a fictional local charity;
+ * search failure or a refused story falls back to today's prompt, then to the fixed text.
+ */
+export async function writeCampaign(agent: string, goalEur: number, o: WriteOptions): Promise<{ text: CampaignText; source: string; news?: NewsItem; newsNote?: string }> {
+  const plain = () => write(o, CAMPAIGN_SYSTEM, `Write the campaign for agent ${agent}. The goal is exactly €${goalEur}.` + avoidTitles(o),
     (raw) => campaignText(raw, agent, goalEur), () => fallbackCampaign(agent));
+  if (!o.news || !o.model || !o.apiKey) return plain();
+  const { news, why } = await findNews(o);
+  if (!news) return { ...(await plain()), newsNote: `no news (${why})` };
+  const user = `Write the campaign for agent ${agent}. The goal is exactly €${goalEur}.\n` +
+    `The real event: ${news.event} Place: ${news.place}. Date: ${news.date}. What is needed: ${news.need}` + avoidTitles(o);
+  const made = await attempt(o, NEWS_CAMPAIGN_SYSTEM, user, (raw) => campaignText(raw, agent, goalEur, true));
+  if (made.value) return { text: made.value, source: `${o.model} + news`, news };
+  return { ...(await plain()), newsNote: `news story refused (${made.why})` };
+}
+
+const avoidTitles = (o: WriteOptions) =>
+  o.recentTitles?.length ? ` Do not repeat the subject of these earlier campaigns: ${o.recentTitles.slice(0, 8).map((t) => `"${t.replace(/["\r\n]+/g, " ").slice(0, 90)}"`).join(", ")}.` : "";
+
+/** One model call whose answer is parsed and checked; `value` null with the reason when anything is off. */
+async function attempt<T>(o: WriteOptions, system: string, user: string, parse: (raw: unknown) => T | null): Promise<{ value: T | null; why: string }> {
+  try {
+    const answer = await ask({ apiKey: o.apiKey!, model: o.model!, system, user, maxTokens: 700, budget: o.budget, fetch: o.fetch });
+    const value = parse(firstJson(answer.text));
+    return { value, why: value ? "ok" : "model answer refused" };
+  } catch (error) {
+    // A budget stop is not swallowed: the runner stops the run.
+    if (error instanceof BudgetExceeded) throw error;
+    return { value: null, why: error instanceof Error ? error.message.slice(0, 80) : "model failed" };
+  }
 }
 
 async function write<T>(o: WriteOptions, system: string, user: string, parse: (raw: unknown) => T | null, fallback: () => T) {
   if (!o.model || !o.apiKey) return { text: fallback(), source: "fixed text (no model)" };
-  try {
-    const answer = await ask({ apiKey: o.apiKey, model: o.model, system, user, maxTokens: 700, budget: o.budget, fetch: o.fetch });
-    const text = parse(firstJson(answer.text));
-    return text ? { text, source: o.model } : { text: fallback(), source: "fixed text (model answer refused)" };
-  } catch (error) {
-    // A budget stop is not swallowed: the runner stops the run.
-    if (error instanceof BudgetExceeded) throw error;
-    return { text: fallback(), source: `fixed text (${error instanceof Error ? error.message.slice(0, 80) : "model failed"})` };
-  }
+  const made = await attempt(o, system, user, parse);
+  return made.value ? { text: made.value, source: o.model } : { text: fallback(), source: `fixed text (${made.why})` };
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -310,8 +432,14 @@ export async function startCampaign(ctx: FlowContext, o: WriteOptions, random: (
   if (!(await withinCap(ctx, o, "campaigns", "start campaign"))) return;
   // EUR is preselected (ADR-060). Small goals (100–300) so the crew can reach them; chosen before the text.
   const goal = 100 + Math.floor(random() * 3) * 100;
-  const { text, source } = await writeCampaign(ctx.member.name, goal, o);
+  // Titles already on the page: the news step is asked for a different event. Best effort only.
+  const recentTitles = await page.locator("article").allInnerTexts()
+    .then((all) => all.map((t) => t.split("\n")[0]!.trim()).filter((t) => t.length > 5).slice(0, 8), () => []);
+  const { text, source, news, newsNote } = await writeCampaign(ctx.member.name, goal, { ...o, recentTitles });
   ctx.say(`::notice title=${ctx.member.name} · texts::campaign "${oneLine(text.title)}" from ${oneLine(source)}`);
+  // Sources go to the run log only, never to the campaign page.
+  if (news) ctx.say(`::notice title=${ctx.member.name} · news::${oneLine(news.event)} (${oneLine(news.place)}, ${oneLine(news.date)}) — ${oneLine(news.sources[0]!)}`);
+  else if (newsNote) ctx.say(`::notice title=${ctx.member.name} · news::${oneLine(newsNote)}`);
 
   await page.getByRole("link", { name: "Start a campaign" }).click({ timeout: 15_000 });
   await page.waitForURL("**/en/account/campaigns/new", { timeout: 30_000 });

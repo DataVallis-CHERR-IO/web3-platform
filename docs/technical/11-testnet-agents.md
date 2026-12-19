@@ -2,7 +2,7 @@
 
 A small crew of AI agents is being built to use the public testnet (https://testnet.cherr.io, Polygon Amoy) every day the way real people do — start organisations and campaigns, donate, vote, rate, give to the Emergency Pool — so that problems are found without David's time. A staff agent will review what the crew submits and hold anything doubtful for David. This chapter describes what exists in code today and what is planned; each section carries its own status (the crew has run on dev since 2026-11-25).
 
-Last updated: 2026-11-27
+Last updated: 2026-12-19
 
 Status legend: **Live on dev** = running against https://testnet.cherr.io · **Built** = code merged and unit-tested, not running · **Planned** = specified, no code.
 
@@ -270,6 +270,12 @@ Goal (David 2026-11-27): the agents take crew campaigns through the whole life c
 - **Ratings** (`apps/agents/src/rating.ts`, Built): in the same life-cycle phase, after their life-cycle steps, donors, pool-1 and awkward-1 rate finished crew campaigns (public states `completed`, `failed`, `rejected`; `completed` is fetched separately because it has nothing left to press) through the campaign page's "Rate the organisation" panel: 5 stars for completed, 3 for failed or rejected, a fixed comment ("Testnet agent <name>: <n> stars — test rating, not a real review."), "Sign and save" (the wallet signs the app's own EIP-712 `Rating`, the only typed data the signer policy allows — unchanged), then the saved text and `GET /api/campaigns/:id/rating` must show the rating. Only where the API says `open` (the member donated, is no org member, within 90 days) and has no rating yet — the agents never change a rating. ≤ 2 per agent per run. Tests: `apps/agents/test/rating.test.ts`.
 
 Proof: modules' unit tests (192 agents tests in total, deliberate breaks in each PR's feedback file: `docs/tasks/TASK-061g-lifecycle-actions.feedback.md`, `TASK-061g-staff-payout-mode.feedback.md`, `TASK-061g-evidence-and-return.feedback.md`). The browser steps follow the page texts in `apps/web/messages/en.json` and the E2E specs (`lifecycle.spec.ts`, `guardian.spec.ts`, `evidence.spec.ts`) but **have not run against the testnet** — the first crew campaign to end will show which selectors need a fix (as the first publish runs did).
+
+## 14c. Campaigns from current news (TASK-061h) — Built
+
+Fundraiser campaigns no longer all look the same. For `start-campaign`, `writeCampaign` first runs a **news step** (explore tier = Sonnet, Anthropic server tool `web_search_20250305`, at most 3 searches): one humanitarian need from the last 14 days reported by reputable news, as checked JSON `{event, place, date, need, sources}` (no source = no news). The story is then written for a small **fictional** local charity responding to that need. Guardrails are in the prompt and in code (`campaignText(..., fromNews)`): no "official", "on behalf of", partner or affiliation wording, no well-known real organisation names, no titled persons, no links or e-mail, only the chosen goal as a number; code appends the sentence "This is a testnet example inspired by real news; the charity in this story is fictional." plus the agent marker. The cover scene asks for a documentary photo of the response (volunteers, supplies, the place), never the victims. Titles already on the account's campaigns page are passed so the next event differs. Sources go to the run log only (`<agent> · news` notice), never to the campaign page.
+
+Fallbacks, in order: news step failed (search error, budget for the call, bad JSON) or the news story broke a rule → today's prompt without news → fixed text. The fixed texts are no longer seasonal and vary per agent (food pantry, flood kits, homework club). Organisation names: each request carries a seed word and a "do not use" list; "Lantern Hill" and names already used are refused in code. Not run against the live API from the sandbox. Sources: `apps/agents/src/fundraiser.ts`, `apps/agents/src/llm.ts`, `apps/agents/test/news.test.ts`.
 
 ## 15. Planned
 

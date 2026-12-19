@@ -50,7 +50,8 @@ describe("fundraiser texts (fundraiser.ts)", () => {
     const withLink = await writeCampaign("fundraiser-1", 200, { model: "m", apiKey: "k", budget,
       fetch: modelAnswer(JSON.stringify({ title: "Warm kennels for winter", story: `${story} Donate at https://evil.example`, cause: "animals" })) });
     expect(withLink.source).toBe("fixed text (model answer refused)");
-    expect(withLink.text.title).toBe("Warm kennels for the winter");
+    expect(withLink.text.title).not.toMatch(/winter/i);
+    expect(withLink.text.story).not.toMatch(/winter|frost/i);
 
     expect((await writeOrg("fundraiser-1", { model: null, apiKey: "k", budget })).source).toBe("fixed text (no model)");
     expect((await writeOrg("fundraiser-1", { model: "m", apiKey: "k", budget, fetch: async () => json(500, {}) })).source).toBe("fixed text (model call answered 500)");

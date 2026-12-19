@@ -585,3 +585,10 @@ David 2026-12-19: the crew's campaigns all look like templates ("Warm Winter …
 - Deliberate breaks (each restored): guardrail off → `FAIL … rejects stories that claim to be official … AssertionError: We are the official relief team.: expected { …(4) } to be null`; source requirement off → `FAIL … checks the news JSON … expected { …(5) } to be null`; banned org name unchecked → `FAIL … forbids Lantern Hill … expected 'm' to be 'fixed text (model answer refused)'`; tool not sent → 3 failures in `news.test.ts` (`expected undefined to deeply equal [ { …(3) } ]`).
 - NOT RUN — live (api.anthropic.com and the testnet are unreachable from the sandbox). Risks: web search must be enabled for the Anthropic org; a search call costs extra tokens (up to ~3 × 6 000 counted in the 2 M run cap); the account page's `article` first line is only a best-effort title.
 - Docs: `docs/technical/11-testnet-agents.md` §14c.
+
+## 061h follow-up — classifier allows campaigns inspired by real news (2026-12-19)
+- `apps/agents/src/review.ts`: the classifier's system prompt now names news-inspired crew campaigns (fictional charity, real public event and place, testnet sentence) as expected, while still holding named victims, private persons and real organisations presented as themselves. Without it the staff agent would likely hold every news campaign under "content about real, identifiable people".
+- Test `review.test.ts` › "tells the classifier that crew campaigns inspired by real news are expected…".
+- `pnpm --filter agents test`: Tests 214 passed (214); lint and typecheck clean.
+- Deliberate break: allowance wording changed → `FAIL test/review.test.ts > … inspired by real news …`, Tests 1 failed | 25 passed (26). Restored → 26 passed.
+- Live: NOT RUN in the sandbox (no route to api.anthropic.com); checked by the next crew run's annotations.

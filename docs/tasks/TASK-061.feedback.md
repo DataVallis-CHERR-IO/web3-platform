@@ -592,3 +592,9 @@ David 2026-12-19: the crew's campaigns all look like templates ("Warm Winter …
 - `pnpm --filter agents test`: Tests 214 passed (214); lint and typecheck clean.
 - Deliberate break: allowance wording changed → `FAIL test/review.test.ts > … inspired by real news …`, Tests 1 failed | 25 passed (26). Restored → 26 passed.
 - Live: NOT RUN in the sandbox (no route to api.anthropic.com); checked by the next crew run's annotations.
+
+## 061g follow-up — evidence waits for the batch indexer (2026-12-19)
+- Run 50537796355 (manual crew run after #282–#284): ✗ "evidence for payment 2 confirmed on chain, but the campaign is PAYING, not VOTING". The check polled 24 × 5 s = 2 min; the dev indexer runs a batch cycle every 120 s (ADR-055). Now 60 × 5 s = 5 min (`INDEXER_WAIT_TRIES`).
+- Same run, the slot fix (#282) working: both fundraisers ✓ "campaign submitted: … (an earlier draft) — waiting for review" instead of "already has 5 campaigns".
+- `pnpm --filter agents test`: Tests 215 passed (215); lint, typecheck clean.
+- Deliberate break: `INDEXER_WAIT_TRIES = 24` → `FAIL test/evidence.test.ts > evidence: waiting for the indexer …`. Restored → 9 passed.

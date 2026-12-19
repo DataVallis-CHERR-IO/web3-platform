@@ -16,6 +16,9 @@ import { shot, signIn } from "./browser.js";
 import type { FlowContext } from "./flows.js";
 import { draw, oneLine, shown } from "./fundraiser.js";
 
+/** 60 × 5 s = 5 minutes: two batch cycles of the dev indexer plus margin. */
+export const INDEXER_WAIT_TRIES = 60;
+
 const STEP = "evidence";
 
 /** Shape of GET /api/campaigns/:id/evidence that matters here (`listOwnEvidence`). */
@@ -123,9 +126,10 @@ export async function submitEvidence(ctx: FlowContext): Promise<void> {
     ctx.record(STEP, false, `payment ${target.payment}: no confirmation${said ? `; the page says "${oneLine(said).slice(0, 160)}"` : ""}`, { path, txHashes: hashes });
     return;
   }
-  // The indexer needs about a minute to see the vote start.
+  // The dev indexer runs in batch mode (a cycle every 120 s, ADR-055): wait up to
+  // INDEXER_WAIT_TRIES × 5 s. Two minutes was too short (run 50537796355: "PAYING, not VOTING").
   let state: string | null = null;
-  for (let i = 0; i < 24 && state !== "VOTING"; i++) {
+  for (let i = 0; i < INDEXER_WAIT_TRIES && state !== "VOTING"; i++) {
     if (i > 0) await page.waitForTimeout(5_000);
     if (address) state = lifecycleState(await json(page, `/api/lifecycle/${address}`));
     else {

@@ -85,6 +85,17 @@ describe("classifier (classify) — fail closed", () => {
     expect(v).toEqual({ verdict: "hold", reasons: ["classifier failed (answer cut off at the output limit (1000 tokens))"], failed: true });
   });
 
+  it("tells the classifier that crew campaigns inspired by real news are expected, without named victims (TASK-061h)", async () => {
+    let system = "";
+    await classify({}, [], { model: "m", apiKey: "k", budget: createBudget(), fetch: async (_u, init) => {
+      system = JSON.parse(String(init!.body)).system as string;
+      return modelAnswer('{"verdict":"pass","reasons":[]}');
+    } });
+    expect(system).toMatch(/real, publicly reported event/);
+    expect(system).toMatch(/no victim or private person is named/);
+    expect(system).toMatch(/content about real, identifiable people/); // the hold rule itself stays
+  });
+
   it("the budget is spent before the call: a cap reached holds without sending", async () => {
     let sent = 0;
     const tiny = createBudget({ llmTokens: 50, transactions: 1, campaigns: 1, organisations: 1 });

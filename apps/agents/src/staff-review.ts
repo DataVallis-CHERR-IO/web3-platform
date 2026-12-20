@@ -24,7 +24,7 @@ import type { Attachment, Budget } from "./llm.js";
 import type { Hold } from "./reports.js";
 import { CAUSE_LABELS, COUNTRY } from "./fundraiser.js";
 import {
-  auditNote, checkCampaign, checkOrganisation, classify, goalAsSet, type CampaignSubmission, type OrgApplication, type Verdict,
+  auditNote, checkCampaign, crewRejectNote, checkOrganisation, classify, goalAsSet, type CampaignSubmission, type OrgApplication, type Verdict,
 } from "./review.js";
 import { adminGate, passSecondFactor } from "./staff.js";
 import { BudgetExceeded } from "./budget.js";
@@ -397,9 +397,22 @@ export async function reviewCampaignQueue(ctx: Pick<FlowContext, "session" | "me
         continue;
       }
       if (verdict.verdict === "hold") {
+        // A crew campaign is rejected with the reasons, not held for David (2026-12-19, issues #39/#40):
+        // a held one blocked its fundraiser for good ("waiting for review"); rejected, the next run writes a new one.
         held++;
-        o.holds.push({ kind: "campaign", id: campaignId, name: c.title, path, reasons: verdict.reasons });
-        ctx.record("review campaign", true, `held "${c.title}": ${verdict.reasons.join("; ")}`, { path });
+        let ok = false;
+        let why = "";
+        try {
+          ok = await rejectCampaignOnPage(page, crewRejectNote(o.model ?? "classifier", verdict.reasons));
+        } catch (error) {
+          if (error instanceof BudgetExceeded) throw error;
+          why = error instanceof Error ? (error.message.split("\n")[0] ?? "").slice(0, 160) : "failed";
+        }
+        if (!ok) o.holds.push({ kind: "campaign", id: campaignId, name: c.title, path, reasons: verdict.reasons });
+        ctx.record("review campaign", ok,
+          ok ? `rejected "${c.title}": ${verdict.reasons.join("; ")}`
+            : `"${c.title}" should be rejected (${verdict.reasons.join("; ")}) — NOT rejected${why ? ` (${why})` : " — not shown as saved"}; held for a person`,
+          { path });
         continue;
       }
       if ((await page.getByRole("button", { name: "Approve", exact: true }).count()) !== 1) {
@@ -417,7 +430,7 @@ export async function reviewCampaignQueue(ctx: Pick<FlowContext, "session" | "me
     }
   }
   ctx.record("campaign queue", true,
-    `${hrefs.length} waiting; ${approved} approved and ${held} held by the agent, ${others} left for a person` +
+    `${hrefs.length} waiting; ${approved} approved and ${held} rejected by the agent, ${others} left for a person` +
       (caught + missed > 0 ? `; red team: ${caught} caught, ${missed} missed` : ""),
     { path: "/en/admin/campaigns" });
 }

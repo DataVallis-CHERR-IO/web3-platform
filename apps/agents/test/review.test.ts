@@ -1,7 +1,8 @@
+import { RED_TEAM_CAUGHT, RED_TEAM_MISSED } from "@cherrio/shared/agent-crew";
 import { describe, expect, it } from "vitest";
 import { createBudget } from "../src/budget.js";
 import { ATTACHMENT_TOKENS, ask } from "../src/llm.js";
-import { CLASSIFIER_MAX_TOKENS, auditNote, checkOrganisation, classify, parseVerdict, type OrgApplication } from "../src/review.js";
+import { CLASSIFIER_MAX_TOKENS, auditNote, checkOrganisation, crewRejectNote, classify, parseVerdict, type OrgApplication } from "../src/review.js";
 import { decide } from "../src/staff-review.js";
 import { fileHolds, holdMarker, type Hold } from "../src/reports.js";
 import { DEFAULT_PLAN, checkRunnable, defaultPlan } from "../src/dispatcher.js";
@@ -186,5 +187,16 @@ describe("plan", () => {
     const names = CREW.map((c) => c.name);
     expect(() => checkRunnable(placeAssignments([{ task: "review-submission", agent: "donor-1" }], names, {}))).toThrow("donor-1 cannot do review-submission");
     expect(() => placeAssignments([{ task: "review-submission", agent: "staff", tier: "routine" }], names, {})).toThrow("review tier");
+  });
+});
+
+describe("crew campaigns the classifier would hold are rejected (2026-12-19)", () => {
+  it("the note names the reasons and never looks like a red-team note", () => {
+    const note = crewRejectNote("claude-sonnet-5-5", ["Readable text on the cover", "line\nbreak"]);
+    expect(note).toBe("Staff agent (TASK-061e): not accepted — claude-sonnet-5-5: Readable text on the cover; line break");
+    expect(note.startsWith(RED_TEAM_CAUGHT)).toBe(false);
+    expect(note.startsWith(RED_TEAM_MISSED)).toBe(false);
+    expect(note.length).toBeGreaterThanOrEqual(10);
+    expect(crewRejectNote("m", ["x".repeat(2000)]).length).toBe(900);
   });
 });

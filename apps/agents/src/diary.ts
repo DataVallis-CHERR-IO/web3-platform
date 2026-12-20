@@ -24,7 +24,8 @@ export interface DiaryStep { agent: string; persona: string; step: string; ok: b
 export interface Diary { title: string; body: string; xDraft: string }
 export interface DiaryCounts { steps: number; passed: number; failed: number; agents: number; caught: number; missed: number }
 
-export const DIARY_MAX_TOKENS = 600;
+// 600 was cut off in run 50615647118 (issue #41 written from the fallback).
+export const DIARY_MAX_TOKENS = 1_500;
 export const TITLE_MAX = 80;
 export const X_MAX = 280;
 const INPUT_MAX_CHARS = 6_000;

@@ -146,3 +146,9 @@ describe("filing (fileDiary)", () => {
     await expect(fileDiary(good, { token: "t", repo: "o/r", ctx, fetch: async () => json(500, {}) })).rejects.toThrow("answered 500");
   });
 });
+
+describe("diary output limit (run 50615647118)", () => {
+  it("leaves room for a recap and an X draft", () => {
+    expect(DIARY_MAX_TOKENS).toBeGreaterThanOrEqual(1_200);
+  });
+});

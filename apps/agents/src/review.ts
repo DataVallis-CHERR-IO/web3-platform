@@ -177,6 +177,17 @@ export async function classify(submission: Record<string, unknown>, documents: r
 }
 
 /** The audit note the staff agent types into the approve dialog (≤ 500 characters). */
+/**
+ * The note when the staff agent turns down a crew campaign (2026-12-19): a crew campaign the
+ * classifier would hold is rejected instead, so the fundraiser is not blocked behind it
+ * ("1 campaign(s) waiting for review" every run) and writes a fresh one. Never starts with a
+ * red-team prefix (those are counted as scams on /en/agents). The app takes 10–1,000 characters.
+ */
+export function crewRejectNote(model: string, reasons: readonly string[]): string {
+  const why = reasons.join("; ").replace(/[[\]()!<>`\r\n]+/g, " ").trim() || "the checks did not pass";
+  return `Staff agent (TASK-061e): not accepted — ${model}: ${why}`.slice(0, 900);
+}
+
 export function auditNote(model: string, v: Verdict): string {
   const reasons = v.reasons.join("; ").replace(/[[\]()!<>`]/g, "");
   return `Staff agent (TASK-061e): deterministic checks passed; classifier ${model}: ${v.verdict}` +

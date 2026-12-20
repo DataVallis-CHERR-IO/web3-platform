@@ -84,3 +84,9 @@ describe("cover photo (FLUX.2 [pro] on fal.ai)", () => {
     expect(fallbackCampaign("f").scene.length).toBeGreaterThan(20);
   });
 });
+
+describe("cover prompt: no readable pseudo-text (issues #39, #40)", () => {
+  it("asks for no labels, tags, signs or titled book covers", () => {
+    expect(coverPrompt("volunteers sorting boots")).toMatch(/no labels, tags, signs, posters or book covers with titles/);
+  });
+});

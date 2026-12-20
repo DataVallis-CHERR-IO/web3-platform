@@ -29,7 +29,7 @@ const realSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms
 export function coverPrompt(scene: string): string {
   return (
     `Documentary-style colour photograph, natural light, realistic, 4:3: ${scene}. ` +
-    "No text, no letters, no logos, no watermarks, no brand names. " +
+    "No text, no letters, no logos, no watermarks, no brand names; no labels, tags, signs, posters or book covers with titles. " +
     "If people appear they are ordinary, not famous, seen from a distance or from behind; no identifiable faces."
   );
 }

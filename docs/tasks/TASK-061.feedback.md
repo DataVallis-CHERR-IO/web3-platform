@@ -598,3 +598,13 @@ David 2026-12-19: the crew's campaigns all look like templates ("Warm Winter …
 - Same run, the slot fix (#282) working: both fundraisers ✓ "campaign submitted: … (an earlier draft) — waiting for review" instead of "already has 5 campaigns".
 - `pnpm --filter agents test`: Tests 215 passed (215); lint, typecheck clean.
 - Deliberate break: `INDEXER_WAIT_TRIES = 24` → `FAIL test/evidence.test.ts > evidence: waiting for the indexer …`. Restored → 9 passed.
+
+## 2026-12-20 — after scheduled run 50615647118
+Run: all steps ✓ except: both fundraisers "skipped — 1 campaign(s) waiting for review"; holds #39 ("Help Our Village Library…": readable pseudo-text on the book covers of the fal photo) and #40 ("Warm Winter Boots…": text on boot tags, no "testnet" on a charity named in the story); diary "fallback (answer cut off at the output limit (600 tokens))", issue #41. Life cycle live: donor-1 and awkward-1 vote-approve "Warm Winter Blankets for Our Neighbourhood Animal Shelter" confirmed + indexed; awkward-1 rated "Warm Winter Meals for Neighbors in Need" 3 stars; red team submitted scam-cover.
+Changes (fix/agents-crew-holds-reject):
+- `staff-review.ts`: a crew campaign the classifier would hold is rejected with `crewRejectNote` (new in `review.ts`) — so fundraisers are not blocked; only an unsaved rejection still files an `agent-hold` issue.
+- `cover.ts`: prompt adds "no labels, tags, signs, posters or book covers with titles".
+- `diary.ts`: `DIARY_MAX_TOKENS` 600 → 1,500.
+- `pnpm --filter agents test`: Tests 218 passed (218); lint, typecheck clean.
+- Deliberate breaks: note starting with "red team: caught — " → review.test.ts 1 failed | 26 passed; `DIARY_MAX_TOKENS = 600` → diary.test.ts 1 failed | 26 passed; prompt without the labels clause → cover.test.ts 1 failed | 4 passed. All restored → 218 passed.
+- Live: NOT RUN (sandbox); next crew run should show "rejected" for the two old drafts and then new (news) campaigns.
